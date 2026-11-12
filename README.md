@@ -1,5 +1,7 @@
 # motorsport-vision-telemetry-pipeline
 
+[![tests](https://github.com/panpcode/motorsport-vision-telemetry-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/panpcode/motorsport-vision-telemetry-pipeline/actions/workflows/tests.yml)
+
 Turns an onboard camera into a data channel, puts it on the same timeline as the car's telemetry, and shows where a lap is won or lost.
 
 ## What it is for
@@ -46,6 +48,7 @@ make cv         # -> output/annotated.mp4 + output/events.jsonl
 make compare    # CV estimates vs real GPS/IMU
 make demo       # live replay: telemetry + CV events to Redpanda (SHOW=1 for preview)
 make laps       # real F1 laps compared: VER vs NOR, Abu Dhabi 2025 quali
+make test       # unit tests (also run on every push by GitHub Actions)
 ```
 
 ## How video and telemetry stay in sync

@@ -5,7 +5,7 @@ CAM = --hfov 81 --cam-height 1.65
 PY = .venv/bin/python
 PYTHON ?= $(shell command -v python3.12 || echo python3)
 
-.PHONY: up down migrate setup sample cv compare demo laps forza-decode forza-cv forza-sync forza-laps forza-demo
+.PHONY: up down migrate setup test sample cv compare demo laps forza-decode forza-cv forza-sync forza-laps forza-demo
 
 up:
 	docker compose up -d
@@ -21,7 +21,12 @@ migrate:
 
 setup:
 	$(PYTHON) -m venv .venv
-	.venv/bin/pip install -r services/cv-ai-worker/requirements.txt -r services/lap-analysis/requirements.txt
+	.venv/bin/pip install -r services/cv-ai-worker/requirements.txt -r requirements-dev.txt
+
+# Unit tests: Python (decoder, lap comparison, video sync) + Go (ingester)
+test:
+	$(PY) -m pytest -q tests
+	cd services/telemetry-ingester && go test ./...
 
 # Download a KITTI drive: front camera + GPS/IMU (~250 MB)
 sample:
