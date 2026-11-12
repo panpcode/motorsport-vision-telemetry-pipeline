@@ -19,14 +19,14 @@ Rally and endurance teams log hundreds of car channels, but onboard video is mos
 
 ```
 camera frames ─► cv-ai-worker (YOLOv8 + OpenCV) ─► Redpanda ─► ingester (Go) ─► ClickHouse ─► Grafana
-GPS/IMU       ─► telemetry-producer ──────────────┘                    └─► LocalStack S3 (clips)
+GPS/IMU       ─► telemetry-producer ──────────────┘
 ```
 
 ## Status
 
 **Work in progress** until the real-time Forza recording is done.
 
-- [x] Infra: Redpanda, ClickHouse, Grafana, LocalStack (`docker compose`)
+- [x] Infra: Redpanda, ClickHouse, Grafana (`docker compose`)
 - [x] CV worker: detection, road edges, optical flow, Kafka output
 - [x] Sample data with real telemetry (KITTI) + accuracy check
 - [x] Telemetry producer + live replay on a shared clock (`make demo`)
