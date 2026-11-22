@@ -52,3 +52,13 @@ def test_wifi_delay_removed(tmp_path):
     rows, _ = decode(raw)
     times = [r["ts_ms"] for r in rows]
     assert times == [1000, 1016, 1032]
+
+
+def test_wifi_stall_does_not_shift_time(tmp_path):
+    # 10 s at 60 Hz; from 4 s to 6 s every packet arrives 250 ms late (one whole 2 s window).
+    # The times must still follow the game clock, 16 ms apart.
+    raw = tmp_path / "telemetry_x.csv"
+    pkts = [(1000 + g + (250 if 4000 <= g < 6000 else 0), packet(5000 + g)) for g in range(0, 10_000, 16)]
+    write_raw(raw, pkts)
+    rows, _ = decode(raw)
+    assert all(b["ts_ms"] - a["ts_ms"] == 16 for a, b in zip(rows, rows[1:]))
