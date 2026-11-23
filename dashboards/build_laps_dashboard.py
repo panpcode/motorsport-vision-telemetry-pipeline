@@ -56,15 +56,16 @@ track_map = panel("Faster per 200 m", "xychart", map_sql("a_faster", "> 0"), 16,
                   field={"custom": {"show": "points", "pointSize": {"fixed": 5}, "axisPlacement": "hidden"}})
 track_map["targets"].append({**track_map["targets"][0], "refId": "B", "rawSql": map_sql("b_faster", "<= 0")})
 
-HELP = """Two real laps (OpenF1), compared **by distance**, not by time.
+HELP = """Two laps compared **by distance**, not by time.
 
 - **Gap**: going up = ${b} losing time there, going down = gaining it back.
 - **Corners** (table): time won between the straight before and the straight after.
   *why* = what the faster driver did differently at that corner.
-- Checked against official F1 sector times (typically 0.03 s off, then corrected).
 
-Data is ~4 samples/s, so braking points are ±15 m and the gap line
-can swing inside slow corners. Corner totals are the reliable part."""
+**F1 (OpenF1)**: ~4 samples/s, so braking points are ±15 m. Checked against
+official sector times (typically 0.03 s off, then corrected).
+
+**Forza (own laps)**: 60 samples/s, lap time from the game."""
 
 panels = [
     # Row 1: headline numbers
@@ -101,9 +102,10 @@ FROM motorsport.lap_corners WHERE {CMP}""", 16, 8),
     panel("Where time was won", "table",
           f"""SELECT corner AS C, round(apex_m) AS at_m, faster, round(abs(time_diff_s), 3) AS gain_s, why,
        round(min_speed_a) AS min_kmh_${{a}}, round(min_speed_b) AS min_kmh_${{b}}
-FROM motorsport.lap_corners WHERE {CMP} ORDER BY corner""", 0, 28, 24, 9, fmt="table",
+FROM motorsport.lap_corners WHERE {CMP} ORDER BY corner""", 0, 28, 24, 10, fmt="table",
           overrides=[{"matcher": {"id": "byName", "options": n}, "properties": [{"id": "custom.width", "value": w}]}
                      for n, w in [("C", 50), ("at_m", 80), ("faster", 80), ("gain_s", 80)]]
+          + [{"matcher": {"id": "byRegexp", "options": "min_kmh_.*"}, "properties": [{"id": "custom.width", "value": 120}]}]
           + [{"matcher": {"id": "byName", "options": "gain_s"}, "properties": [{"id": "decimals", "value": 3}]}]),
 ]
 

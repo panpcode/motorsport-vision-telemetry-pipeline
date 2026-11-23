@@ -786,7 +786,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Two real laps (OpenF1), compared **by distance**, not by time.\n\n- **Gap**: going up = ${b} losing time there, going down = gaining it back.\n- **Corners** (table): time won between the straight before and the straight after.\n  *why* = what the faster driver did differently at that corner.\n- Checked against official F1 sector times (typically 0.03 s off, then corrected).\n\nData is ~4 samples/s, so braking points are \u00b115 m and the gap line\ncan swing inside slow corners. Corner totals are the reliable part."
+        "content": "Two laps compared **by distance**, not by time.\n\n- **Gap**: going up = ${b} losing time there, going down = gaining it back.\n- **Corners** (table): time won between the straight before and the straight after.\n  *why* = what the faster driver did differently at that corner.\n\n**F1 (OpenF1)**: ~4 samples/s, so braking points are \u00b115 m. Checked against\nofficial sector times (typically 0.03 s off, then corrected).\n\n**Forza (own laps)**: 60 samples/s, lap time from the game."
       }
     },
     {
@@ -801,7 +801,7 @@
         "x": 0,
         "y": 28,
         "w": 24,
-        "h": 9
+        "h": 10
       },
       "targets": [
         {
@@ -864,6 +864,18 @@
               {
                 "id": "custom.width",
                 "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "min_kmh_.*"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
               }
             ]
           },

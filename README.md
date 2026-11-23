@@ -26,7 +26,7 @@ GPS/IMU       ─► telemetry-producer ─────────────�
 
 ## Status
 
-**Work in progress** until the real-time Forza recording is done.
+**Work in progress** until the CV results are checked on the recorded Forza session.
 
 - [x] Infra: Redpanda, ClickHouse, Grafana (`docker compose`)
 - [x] CV worker: detection, road edges, optical flow, Kafka output
@@ -36,7 +36,8 @@ GPS/IMU       ─► telemetry-producer ─────────────�
 - [x] Grafana dashboard (auto-provisioned, live refresh)
 - [x] Lap comparison on real F1 data: where time was gained or lost, and why
 - [x] Own data from Forza Motorsport (Xbox): decoder, lap comparison, automatic video sync + camera calibration
-- Real-time Forza recording: pending
+- [x] First Forza session recorded: Spa, 7 laps, video + telemetry at 60 Hz
+- CV accuracy on the Forza video: pending
 
 ## Quick start
 
@@ -125,7 +126,32 @@ How it works:
 - **Camera calibration.** Video yaw scales with focal length, video speed with focal length × camera height. Fitting both against the game gives the camera's real FOV and height, without a calibration target.
 - **Lap comparison** uses the same code as F1. The lap time comes from the game, and the integrated distance is checked against the game's odometer.
 
-Tested on synthetic packets and video estimates with a known offset and camera: the offset, FOV and height came back exact. Real numbers go in the tables above once a session is recorded.
+Tested on synthetic packets and video estimates with a known offset and camera: the offset, FOV and height came back exact.
+
+### First session: Spa-Francorchamps
+
+Recorded on an Xbox Series X: 7 laps in a prototype, 17 min of 1080p60 video and 63,939 telemetry packets (all received, 60 Hz).
+
+![Onboard frame from the recording: Eau Rouge, lap 7](docs/images/forza_onboard_spa.jpg)
+
+```
+make forza-decode FORZA=output/forza/2026-12-05_spa
+
+packets: {331: 63939}  ->  58750 on track, 981 s, 60 Hz
+  lap 5: 2:11.412
+  lap 6: 2:08.796
+  lap 7: 2:08.429
+steer vs yaw correlation +0.77
+```
+
+The fastest two laps in Grafana (**Lap Comparison**). Lap 7 is 0.37 s faster: it gains most out of La Source (C1) and down the Kemmel straight, and loses 0.89 s in C4, where lap 6 carried 25 km/h more through the slowest point.
+
+![Lap Comparison dashboard: lap 7 vs lap 6 at Spa](docs/images/forza_lap_comparison_spa.png)
+
+What the real data showed:
+
+- The integrated distance is within 0.5 % of the game's odometer (6969 m vs 7002 m).
+- Wi-Fi once held back every packet for about 2 s. The clock alignment now also looks at the neighbour windows, so a stall like this no longer shifts the samples (covered by a unit test).
 
 UIs: Grafana http://localhost:3000 (Vision + Telemetry and Lap Comparison dashboards, no login) · Redpanda Console http://localhost:8080
 
