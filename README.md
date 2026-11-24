@@ -24,21 +24,6 @@ camera frames ─► cv-ai-worker (YOLOv8 + OpenCV) ─► Redpanda ─► inges
 GPS/IMU       ─► telemetry-producer ──────────────┘
 ```
 
-## Status
-
-**Work in progress** until the CV results are checked on the recorded Forza session.
-
-- [x] Infra: Redpanda, ClickHouse, Grafana (`docker compose`)
-- [x] CV worker: detection, road edges, optical flow, Kafka output
-- [x] Sample data with real telemetry (KITTI) + accuracy check
-- [x] Telemetry producer + live replay on a shared clock (`make demo`)
-- [x] Go ingester (Kafka → ClickHouse) + joined view `frames_with_telemetry`
-- [x] Grafana dashboard (auto-provisioned, live refresh)
-- [x] Lap comparison on real F1 data: where time was gained or lost, and why
-- [x] Own data from Forza Motorsport (Xbox): decoder, lap comparison, automatic video sync + camera calibration
-- [x] First Forza session recorded: Spa, 7 laps, video + telemetry at 60 Hz
-- CV accuracy on the Forza video: pending
-
 ## Quick start
 
 ```bash
@@ -194,3 +179,11 @@ Measured by the worker itself (`make cv` prints p50/p95). Only real numbers go h
 | Machine | Input | YOLO p50 | Pipeline FPS |
 |---|---|---|---|
 | Apple Silicon (MPS), yolov8n | KITTI 1242x374 | 8.6 ms | ~60 |
+
+## About
+
+I'm Panos, a software engineer who loves motorsport, and this project is where the two meet.
+
+With two small kids, I don't have much free time these days. AI tools have made it possible to build something like this quickly in the time I do have. I really enjoy working on apps like this, playing with them and improving them bit by bit.
+
+If you'd like to add something, whether you write code or not, feel free to open an issue or a pull request for anything you want. Cheers!
