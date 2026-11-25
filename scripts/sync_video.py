@@ -45,6 +45,13 @@ def as_seen_by_video(tel, key, ev_ts, lag, meta):
     return lfilter([1 - a], [1, -a], g, zi=[a * g[0]])[0]
 
 
+def on_track(tel, t, max_gap_ms=50):
+    # True where the game sent a sample close to t. Video frames in menus or pauses have no game data
+    i = np.clip(np.searchsorted(tel["ts_ms"], t), 1, len(tel["ts_ms"]) - 1)
+    gap = np.minimum(np.abs(tel["ts_ms"][i] - t), np.abs(tel["ts_ms"][i - 1] - t))
+    return gap <= max_gap_ms
+
+
 def best_lag(ev, tel, meta):
     """Lag (ms) where video yaw matches the game's yaw best (|correlation|), coarse then fine."""
     yaw = ev["yaw_rate_deg_s"]
@@ -54,8 +61,7 @@ def best_lag(ev, tel, meta):
         if lags is None:
             lags = range(best[1] - 50, best[1] + 51, 2)
         for lag in lags:
-            t = ev["ts_ms"] + lag
-            inside = ok & (t >= tel["ts_ms"][0]) & (t <= tel["ts_ms"][-1])
+            inside = ok & on_track(tel, ev["ts_ms"] + lag)
             if inside.mean() < 0.5:
                 continue
             g = as_seen_by_video(tel, "yaw_rate_deg_s", ev["ts_ms"], lag, meta)
@@ -111,9 +117,18 @@ def main():
     at = lambda k: as_seen_by_video(tel, k, ev["ts_ms"], lag, meta)
     yaw_t, spd_t = at("yaw_rate_deg_s"), at("speed_kmh")
     slip_t = np.interp(ev["ts_ms"] + lag, tel["ts_ms"], tel["slip_angle_deg"])  # has gaps, not smoothed
+    # Only frames with real game data around them (not menus, pauses, or before the drive)
+    off = ~on_track(tel, ev["ts_ms"] + lag)
+    for a in (yaw_t, spd_t, slip_t):
+        a[off] = np.nan
     yaw_e, spd_e = sign * ev["yaw_rate_deg_s"], ev["speed_kmh"]
     k_yaw = slope(yaw_e, yaw_t, ~np.isnan(yaw_e) & (np.abs(yaw_t) > 3))
-    k_spd = slope(spd_e, spd_t, ~np.isnan(spd_e) & (spd_t > 30))
+    fast = ~np.isnan(spd_e) & (spd_t > 30)
+    k_spd = slope(spd_e, spd_t, fast)
+    if fast.sum() < 20 or np.corrcoef(spd_e[fast], spd_t[fast])[0, 1] < 0.5:
+        # Video speed doesn't follow the game's: its scale says nothing about the camera height
+        print("video speed doesn't track the game's: camera height not changed")
+        k_spd = 1 / k_yaw
     hfov = math.degrees(2 * math.atan(math.tan(math.radians(meta["hfov"]) / 2) / k_yaw))
     cam_h = meta["cam_height"] / (k_yaw * k_spd)
     hfov, cam_h = float(np.clip(hfov, 30, 140)), float(np.clip(cam_h, 0.1, 3.0))

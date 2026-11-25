@@ -22,3 +22,11 @@ def test_finds_video_delay():
     corr, lag = best_lag(ev, tel, META)
     assert abs(lag - 700) <= 10
     assert corr > 0.9
+
+
+def test_frames_without_game_data_are_skipped():
+    # Game samples only from 10 s to 20 s (before that: menus). Video frames outside must not count.
+    from sync_video import on_track
+    tel = {"ts_ms": np.arange(10_000, 20_000, 1000 / 60)}
+    frames = np.array([5_000, 9_000, 15_000, 19_990, 25_000])
+    assert on_track(tel, frames).tolist() == [False, False, True, True, False]
