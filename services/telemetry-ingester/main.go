@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -108,15 +109,9 @@ func main() {
 			continue
 		}
 
-		// At-least-once: Kafka offsets are committed only after ClickHouse has the rows, so nothing is lost.
-		// If one insert fails after the other succeeded, the batch is read again and can be written twice.
-		if err := insertTelemetry(ctx, ch, tel); err != nil {
-			log.Printf("insert telemetry: %v", err) // not committed, will be re-read
-			continue
-		}
-		if err := insertCV(ctx, ch, cv); err != nil {
-			log.Printf("insert cv: %v", err)
-			continue
+		// Kafka offsets are committed only after ClickHouse has the rows (at-least-once)
+		if !insertWithRetry(ctx, ch, batchToken(records), tel, cv) {
+			break // shutting down: not committed, read again on restart
 		}
 		if err := kc.CommitRecords(ctx, records...); err != nil {
 			log.Printf("commit: %v", err)
@@ -138,6 +133,48 @@ func main() {
 }
 
 func ms(v int64) time.Time { return time.UnixMilli(v) }
+
+// Retries the same batch until it is stored. Moving on would lose it: the consumer does not
+// re-read failed records, and the next commit covers their offsets.
+func insertWithRetry(ctx context.Context, ch driver.Conn, token string, tel []Telemetry, cv []CVEvent) bool {
+	// Same token on every attempt: if a failed attempt did write, ClickHouse drops the repeat
+	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"insert_deduplication_token": token}))
+	for attempt := 0; ; attempt++ {
+		err := insertTelemetry(ctx, ch, tel)
+		if err == nil {
+			err = insertCV(ctx, ch, cv)
+		}
+		if err == nil {
+			return true
+		}
+		wait := min(100*time.Millisecond<<min(attempt, 6), 5*time.Second)
+		log.Printf("insert failed (attempt %d), retry in %s: %v", attempt+1, wait, err)
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+	}
+}
+
+// Identifies a batch by its Kafka offsets, e.g. "motorsport.telemetry/0:120-180,..."
+func batchToken(records []*kgo.Record) string {
+	spans := map[string][2]int64{}
+	for _, r := range records {
+		k := fmt.Sprintf("%s/%d", r.Topic, r.Partition)
+		if s, ok := spans[k]; ok {
+			spans[k] = [2]int64{min(s[0], r.Offset), max(s[1], r.Offset)}
+		} else {
+			spans[k] = [2]int64{r.Offset, r.Offset}
+		}
+	}
+	parts := make([]string, 0, len(spans))
+	for k, s := range spans {
+		parts = append(parts, fmt.Sprintf("%s:%d-%d", k, s[0], s[1]))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ",")
+}
 
 func insertTelemetry(ctx context.Context, ch driver.Conn, rows []Telemetry) error {
 	if len(rows) == 0 {
