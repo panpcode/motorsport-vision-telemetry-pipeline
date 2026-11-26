@@ -25,7 +25,7 @@ class MotionEstimator:
         self.state = {"yaw_rate_deg_s": None, "slip_angle_deg": None,
                       "speed_est_kmh": None, "foe": None}
 
-    def update(self, frame, ignore_boxes=()):
+    def update(self, frame, ignore_boxes=(), valid=None):
         h0, w0 = frame.shape[:2]
         scale = self.work_w / w0
         gray = cv2.cvtColor(cv2.resize(frame, None, fx=scale, fy=scale), cv2.COLOR_BGR2GRAY)
@@ -41,6 +41,8 @@ class MotionEstimator:
         mask[int(h * 0.25):int(h * self.hood_frac), :] = 255
         for x1, y1, x2, y2 in ignore_boxes:
             mask[int(y1 * scale):int(y2 * scale), int(x1 * scale):int(x2 * scale)] = 0
+        if valid is not None:  # HUD, mirror, own bodywork
+            mask &= cv2.resize(valid, (w, h), interpolation=cv2.INTER_NEAREST)
 
         p0 = cv2.goodFeaturesToTrack(prev, maxCorners=400, qualityLevel=0.01,
                                      minDistance=7, mask=mask)

@@ -12,6 +12,7 @@ import numpy as np
 from .detector import HazardDetector
 from .draw import annotate
 from .flow import MotionEstimator
+from .mask import inside, load_mask
 from .road import RoadTracker, apex_distance
 from .sink import JsonlSink, KafkaSink
 
@@ -47,6 +48,7 @@ def parse_args():
     p.add_argument("--obs-start", action="store_true", help="recording start time from the OBS file name")
     p.add_argument("--calib", help="sync.json from scripts/sync_video.py: hfov, cam_height, offset_ms")
     p.add_argument("--stride", type=int, default=1, help="process every Nth frame (60 fps video: 2)")
+    p.add_argument("--mask", help="JSON with image areas to ignore (game HUD, mirror, bodywork)")
     p.add_argument("--realtime", action="store_true", help="pace frames like a live stream")
     p.add_argument("--show", action="store_true", help="open a preview window")
     p.add_argument("--max-frames", type=int, default=0)
@@ -70,6 +72,7 @@ def main():
     detector.warmup(w, h)
     road_tracker = RoadTracker()
     motion = MotionEstimator(fps / args.stride, hfov_deg=args.hfov, cam_height_m=args.cam_height)
+    valid = load_mask(args.mask, w, h) if args.mask else None
     print(f"video {w}x{h} @ {fps:.0f}fps, device={detector.device}")
 
     sinks = []
@@ -109,11 +112,14 @@ def main():
             break
         t_loop = time.perf_counter()
 
-        road = road_tracker.update(frame)
+        road = road_tracker.update(frame, valid)
         t_inf = time.perf_counter()
         detections, hazards = detector.detect(frame, road)
         infer_ms = (time.perf_counter() - t_inf) * 1000
-        mot = motion.update(frame, ignore_boxes=[d["bbox"] for d in detections])
+        if valid is not None:  # e.g. the car's own nose seen as a "car"
+            detections = [d for d in detections if inside(valid, d["bbox"])]
+            hazards = [d for d in hazards if inside(valid, d["bbox"])]
+        mot = motion.update(frame, ignore_boxes=[d["bbox"] for d in detections], valid=valid)
 
         # Recorded frame time, shifted to the replay clock (same rule as the telemetry producer)
         ts_ms = int(start_ms + (src_time(idx) - t0))
@@ -141,7 +147,7 @@ def main():
 
         if writer or args.show:
             vis = annotate(frame, detections, road, mot,
-                           {"inference_ms": infer_ms, "fps": 1000 / max(loop_ms, 1)})
+                           {"inference_ms": infer_ms, "fps": 1000 / max(loop_ms, 1)}, valid)
             if writer:
                 writer.write(vis)
             if args.show:

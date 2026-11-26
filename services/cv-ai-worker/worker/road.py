@@ -12,7 +12,7 @@ class RoadTracker:
         self.left = None   # line as (slope, intercept) in x = m*y + b form
         self.right = None
 
-    def update(self, frame):
+    def update(self, frame, valid=None):
         h, w = frame.shape[:2]
         y_top, y_bot = int(h * self.horizon_frac), int(h * self.hood_frac)
 
@@ -24,6 +24,8 @@ class RoadTracker:
         poly = np.array([[(0, y_bot), (int(w * 0.4), y_top),
                           (int(w * 0.6), y_top), (w, y_bot)]], dtype=np.int32)
         cv2.fillPoly(mask, poly, 255)
+        if valid is not None:  # the car's own bodywork has long straight edges too
+            mask &= valid
         edges = cv2.bitwise_and(edges, mask)
 
         lines = cv2.HoughLinesP(edges, 1, np.pi / 180, threshold=40,

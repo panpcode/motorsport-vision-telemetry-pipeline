@@ -4,8 +4,10 @@ import numpy as np
 GREEN, RED, CYAN, YELLOW, WHITE = (0, 220, 0), (0, 0, 255), (255, 200, 0), (0, 220, 255), (255, 255, 255)
 
 
-def annotate(frame, detections, road, motion, stats):
+def annotate(frame, detections, road, motion, stats, valid=None):
     out = frame.copy()
+    if valid is not None:  # darken what the CV ignores
+        out[valid == 0] //= 3
 
     # Road area
     if road["left_x"] is not None and road["right_x"] is not None:
