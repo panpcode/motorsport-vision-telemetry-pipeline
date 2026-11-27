@@ -138,6 +138,24 @@ What the real data showed:
 - The integrated distance is within 0.5 % of the game's odometer (6969 m vs 7002 m).
 - Wi-Fi once held back every packet for about 2 s. The clock alignment now also looks at the neighbour windows, so a stall like this no longer shifts the samples (covered by a unit test).
 
+### Computer vision on the Spa video
+
+The CV worker ran on the whole 17 min recording, with the game HUD, the rear-view mirror and the car's own bodywork masked out (`--mask`, darkened in the frame below). `make forza-sync` then lined it up with the game: the video starts 890 ms after the time in the OBS file name, and the camera's field of view came out at 83.8°.
+
+![CV worker on the Spa video: masked areas darkened, focus of expansion (yellow cross), live estimates top left](docs/images/forza_cv_spa.jpg)
+
+Video vs game, 29,417 frames on track:
+
+| Signal | Mean abs error | Correlation | Note |
+|---|---|---|---|
+| Yaw rate | 2.9 °/s (true mean 13.3 °/s) | 0.97 | Works. Lap 7 alone: 2.65 °/s, 0.98 |
+| Speed | — | ~0 | Doesn't work here, see below |
+| Slip angle | — | ~0 | The prototype barely slides (true mean 2.2°), below what the video can see |
+
+![Yaw rate from the video vs the game over lap 7](docs/images/forza_yaw_video_vs_game.png)
+
+Why speed fails here and not on KITTI: speed comes from how fast road points move down the image. On KITTI the camera is 1.65 m high at about 40 km/h. Here it is about 0.5 m above the road at 200+ km/h, so the road close to the car moves tens of pixels between frames and is blurred by the game's motion blur. Optical flow loses those points, and the ones it keeps are far away and move little, so the estimate comes out far too low. The road-edge tracker is also weak on this track: it often takes a kerb for the road edge. Next to try: every frame at 60 fps, full resolution, and only road points 10–40 m ahead.
+
 UIs: Grafana http://localhost:3000 (Vision + Telemetry and Lap Comparison dashboards, no login) · Redpanda Console http://localhost:8080
 
 Run `make demo` and watch the dashboard update live (pick the newest run in the *Run* dropdown).
@@ -179,6 +197,7 @@ Measured by the worker itself (`make cv` prints p50/p95). Only real numbers go h
 | Machine | Input | YOLO p50 | Pipeline FPS |
 |---|---|---|---|
 | Apple Silicon (MPS), yolov8n | KITTI 1242x374 | 8.6 ms | ~60 |
+| Apple Silicon (MPS), yolov8n | Forza 1920x1080, every 2nd frame, + annotated video | 16.2 ms | ~34 |
 
 ## About
 
