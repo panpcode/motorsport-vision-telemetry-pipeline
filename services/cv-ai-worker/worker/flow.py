@@ -25,15 +25,17 @@ class MotionEstimator:
         self.state = {"yaw_rate_deg_s": None, "slip_angle_deg": None,
                       "speed_est_kmh": None, "foe": None}
 
-    def update(self, frame, ignore_boxes=(), valid=None):
+    def update(self, frame, ignore_boxes=(), valid=None, step=1.0):
+        # step: real time since the last call, in units of the nominal frame interval (0.5 if the recorder repeated a frame)
         h0, w0 = frame.shape[:2]
         scale = self.work_w / w0
         gray = cv2.cvtColor(cv2.resize(frame, None, fx=scale, fy=scale), cv2.COLOR_BGR2GRAY)
         h, w = gray.shape
         f = (w / 2) / math.tan(self.hfov / 2)
+        fps = self.fps / step if step > 0 else 0
 
         prev, self.prev = self.prev, gray
-        if prev is None:
+        if prev is None or not fps:  # no new picture: keep the last values
             return self.state
 
         # Track points between horizon-ish and the bonnet, skipping moving objects
@@ -63,7 +65,7 @@ class MotionEstimator:
         # Yaw: far points (near horizon) shift sideways when the car rotates
         far = np.abs(p0[:, 1] - h * self.horizon_frac) < h * 0.1
         dx_far = np.median(d[far, 0]) if far.sum() >= 5 else np.median(d[:, 0])
-        yaw = math.degrees(math.atan2(dx_far, f)) * self.fps  # + = turning left
+        yaw = math.degrees(math.atan2(dx_far, f)) * fps  # + = turning left
 
         # Remove rotation, then find the point all flow vectors come from (FOE)
         d_trans = d.copy()
@@ -74,7 +76,7 @@ class MotionEstimator:
         if foe is not None and 0 <= foe[0] < w and 0 <= foe[1] < h:
             # FOE right of centre = car is moving to the right of where it points
             slip = math.degrees(math.atan2(foe[0] - cx, f))
-            speed = self._speed(p0, d_trans, foe[1], f, h)
+            speed = self._speed(p0, d_trans, foe[1], f, h, fps)
 
         self._ema("yaw_rate_deg_s", yaw)
         self._ema("slip_angle_deg", slip)
@@ -99,14 +101,14 @@ class MotionEstimator:
             A, b = A[inl], b[inl]
         return sol
 
-    def _speed(self, p, d, horizon_y, f, h):
+    def _speed(self, p, d, horizon_y, f, h, fps):
         # Flat road: point at row y is Z = f*H/(y - y_h) away, so V = dy * f*H / (y - y_h)^2
         dy = d[:, 1]
         below = p[:, 1] - horizon_y
         ground = (below > h * 0.1) & (dy > 0)
         if ground.sum() < 5:
             return None
-        v = dy[ground] * self.fps * f * self.cam_h / below[ground] ** 2
+        v = dy[ground] * fps * f * self.cam_h / below[ground] ** 2
         return float(np.median(v)) * 3.6
 
     def _ema(self, key, val):

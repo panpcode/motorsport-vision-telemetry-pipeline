@@ -12,6 +12,7 @@ import numpy as np
 from .detector import HazardDetector
 from .draw import annotate
 from .flow import MotionEstimator
+from .frames import is_repeat, small_grey
 from .mask import inside, load_mask
 from .road import RoadTracker, apex_distance
 from .sink import JsonlSink, KafkaSink
@@ -104,7 +105,15 @@ def main():
                 "fps": fps, "stride": args.stride, "smooth": motion.smooth}
         json.dump(meta, open(os.path.splitext(args.events)[0] + ".meta.json", "w"), indent=2)
     infer_times, loop_times = [], []
-    idx = 0
+    idx, last_idx = 0, None
+    smalls, shot = {}, {}  # by frame index: small grey copy, and the frame whose picture it really shows
+
+    def remember(i, small):
+        # A repeated frame shows the same moment as the one before it. Recorders repeat 1-2 frames;
+        # a longer still run is the car standing still, so time goes on (same rule as the speed dataset)
+        last = shot.get(i - 1, i - 1)
+        shot[i] = last if is_repeat(smalls.get(i - 1), small) and i - last < 3 else i
+        smalls[i] = small
 
     while True:
         ok, frame = cap.read()
@@ -119,7 +128,11 @@ def main():
         if valid is not None:  # e.g. the car's own nose seen as a "car"
             detections = [d for d in detections if inside(valid, d["bbox"])]
             hazards = [d for d in hazards if inside(valid, d["bbox"])]
-        mot = motion.update(frame, ignore_boxes=[d["bbox"] for d in detections], valid=valid)
+        # Recorders repeat a frame when they fall behind: count only real time since the last processed frame
+        remember(idx, small_grey(frame))
+        step = 1.0 if last_idx is None else (shot[idx] - shot[last_idx]) / args.stride
+        mot = motion.update(frame, ignore_boxes=[d["bbox"] for d in detections], valid=valid, step=step)
+        last_idx = idx
 
         # Recorded frame time, shifted to the replay clock (same rule as the telemetry producer)
         ts_ms = int(start_ms + (src_time(idx) - t0))
@@ -156,9 +169,18 @@ def main():
                     break
 
         idx += 1
-        for _ in range(args.stride - 1):  # skip frames without decoding them
-            if cap.grab():
+        for k in range(args.stride - 1):
+            if k < args.stride - 2:  # skip without decoding
+                if cap.grab():
+                    idx += 1
+                continue
+            # The frame right before the next one: needed to spot repeats
+            ok, before = cap.read()
+            if ok:
+                remember(idx, small_grey(before))
                 idx += 1
+        for i in [i for i in smalls if i < idx - args.stride - 1]:
+            del smalls[i], shot[i]
         if args.realtime and (not frame_src_ms or idx < len(frame_src_ms)):
             # Wait until the next frame's slot in "live" time
             delay = (start_ms + src_time(idx) - t0) / 1000 - time.time()
