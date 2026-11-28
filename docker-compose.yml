@@ -72,17 +72,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Local S3 for video clips
-  localstack:
-    image: localstack/localstack:3.8
-    environment:
-      SERVICES: s3
-      AWS_DEFAULT_REGION: eu-west-1
-    ports:
-      - "4566:4566"
-    volumes:
-      - ./infra/localstack:/etc/localstack/init/ready.d:ro
-
   # Dashboards: http://localhost:3000 (admin/admin)
   grafana:
     image: grafana/grafana:11.2.0
