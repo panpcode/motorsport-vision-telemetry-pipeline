@@ -125,7 +125,10 @@ def main():
     k_yaw = slope(yaw_e, yaw_t, ~np.isnan(yaw_e) & (np.abs(yaw_t) > 3))
     fast = ~np.isnan(spd_e) & (spd_t > 30)
     k_spd = slope(spd_e, spd_t, fast)
-    if fast.sum() < 20 or np.corrcoef(spd_e[fast], spd_t[fast])[0, 1] < 0.5:
+    if meta.get("speed_model"):
+        print("video speed from the learned model: camera height not changed")
+        k_spd = 1 / k_yaw
+    elif fast.sum() < 20 or np.corrcoef(spd_e[fast], spd_t[fast])[0, 1] < 0.5:
         # Video speed doesn't follow the game's: its scale says nothing about the camera height
         print("video speed doesn't track the game's: camera height not changed")
         k_spd = 1 / k_yaw

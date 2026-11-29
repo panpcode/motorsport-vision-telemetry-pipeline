@@ -5,7 +5,7 @@ CAM = --hfov 81 --cam-height 1.65
 PY = .venv/bin/python
 PYTHON ?= $(shell command -v python3.12 || echo python3)
 
-.PHONY: up down migrate setup test sample cv compare demo laps forza-decode forza-cv forza-sync forza-laps forza-demo
+.PHONY: up down migrate setup test sample cv compare demo laps forza-decode forza-cv forza-sync forza-laps forza-demo forza-speed
 
 up:
 	docker compose up -d
@@ -71,7 +71,7 @@ FORZA ?= sample-data/forza/session
 FDIR = $(abspath $(FORZA))
 # Starting guess for the bumper camera; make forza-sync measures the real values
 FORZA_CAM = --hfov 75 --cam-height 0.5 --obs-start --stride 2 --calib $(FDIR)/sync.json \
-	--mask masks/forza_motorsport.json
+	--mask masks/forza_motorsport.json $(if $(wildcard $(FDIR)/speed_model.pt),--speed-model $(FDIR)/speed_model.pt)
 FORZA_VIDEO = "$$(ls $(FDIR)/*.mp4 | head -1)"
 FORZA_T0 = $(shell $(PY) -c "import csv; print(next(csv.DictReader(open('$(FDIR)/telemetry.csv')))['ts_ms'])")
 
@@ -87,6 +87,10 @@ forza-cv:
 # Exact video offset + camera FOV/height from the data -> sync.json (then forza-cv again)
 forza-sync:
 	$(PY) scripts/sync_video.py $(FDIR)
+
+# Learn speed from the video, labelled by the game's telemetry (laps 6-7 held out as the test)
+forza-speed:
+	cd services/cv-ai-worker && ../../$(PY) -m speed_model.dataset $(FDIR) && ../../$(PY) -m speed_model.train $(FDIR)
 
 # Fastest vs second fastest lap (LAP_A=3 LAP_B=5 to choose). Shows in Grafana > Lap Comparison
 forza-laps:

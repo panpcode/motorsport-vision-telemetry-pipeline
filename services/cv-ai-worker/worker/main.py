@@ -50,6 +50,7 @@ def parse_args():
     p.add_argument("--calib", help="sync.json from scripts/sync_video.py: hfov, cam_height, offset_ms")
     p.add_argument("--stride", type=int, default=1, help="process every Nth frame (60 fps video: 2)")
     p.add_argument("--mask", help="JSON with image areas to ignore (game HUD, mirror, bodywork)")
+    p.add_argument("--speed-model", help="trained speed model (speed_model.train) instead of flow + camera height")
     p.add_argument("--realtime", action="store_true", help="pace frames like a live stream")
     p.add_argument("--show", action="store_true", help="open a preview window")
     p.add_argument("--max-frames", type=int, default=0)
@@ -74,6 +75,10 @@ def main():
     road_tracker = RoadTracker()
     motion = MotionEstimator(fps / args.stride, hfov_deg=args.hfov, cam_height_m=args.cam_height)
     valid = load_mask(args.mask, w, h) if args.mask else None
+    speed_model = None
+    if args.speed_model:
+        from speed_model.infer import SpeedEstimator  # needs torch, only loaded when asked for
+        speed_model = SpeedEstimator(args.speed_model, args.mask)
     print(f"video {w}x{h} @ {fps:.0f}fps, device={detector.device}")
 
     sinks = []
@@ -102,7 +107,7 @@ def main():
     if args.events:
         # Settings these events were made with, for scripts/sync_video.py
         meta = {"video_start_ms": video_start, "offset_ms": offset_ms, "hfov": args.hfov, "cam_height": args.cam_height,
-                "fps": fps, "stride": args.stride, "smooth": motion.smooth}
+                "fps": fps, "stride": args.stride, "smooth": motion.smooth, "speed_model": bool(speed_model)}
         json.dump(meta, open(os.path.splitext(args.events)[0] + ".meta.json", "w"), indent=2)
     infer_times, loop_times = [], []
     idx, last_idx = 0, None
@@ -132,6 +137,11 @@ def main():
         remember(idx, small_grey(frame))
         step = 1.0 if last_idx is None else (shot[idx] - shot[last_idx]) / args.stride
         mot = motion.update(frame, ignore_boxes=[d["bbox"] for d in detections], valid=valid, step=step)
+        if speed_model and idx - 1 in smalls:
+            kmh, apart = speed_model.kmh, shot[idx] - shot[idx - 1]
+            if apart:  # 0: a repeated frame, no new motion, keep the last speed
+                kmh = speed_model.update(smalls[idx - 1], smalls[idx], apart)
+            mot = dict(mot, speed_est_kmh=kmh)
         last_idx = idx
 
         # Recorded frame time, shifted to the replay clock (same rule as the telemetry producer)
@@ -174,7 +184,7 @@ def main():
                 if cap.grab():
                     idx += 1
                 continue
-            # The frame right before the next one: needed to spot repeats
+            # The frame right before the next one: needed to spot repeats and for the speed model
             ok, before = cap.read()
             if ok:
                 remember(idx, small_grey(before))
