@@ -101,6 +101,7 @@ make forza-cv     FORZA=...   # CV on the video
 make forza-sync   FORZA=...   # exact video offset + camera FOV/height -> sync.json
 make forza-cv     FORZA=...   # again, now calibrated
 make forza-sync   FORZA=...   # final accuracy: video vs game
+make forza-speed  FORZA=...   # optional: learn speed from the video, labelled by the game (then forza-cv again)
 make forza-demo   FORZA=...   # live replay through Kafka -> ClickHouse -> Grafana
 ```
 
@@ -149,12 +150,35 @@ Video vs game, 29,417 frames on track:
 | Signal | Mean abs error | Correlation | Note |
 |---|---|---|---|
 | Yaw rate | 2.9 °/s (true mean 13.3 °/s) | 0.97 | Works. Lap 7 alone: 2.65 °/s, 0.98 |
-| Speed | — | ~0 | Doesn't work here, see below |
+| Speed, from flow + camera height | — | ~0 | Doesn't work here, see below |
+| Speed, learned model | 10.1 km/h (true mean 195 km/h) | 0.984 | Laps 6–7, never seen in training. See below |
 | Slip angle | — | ~0 | The prototype barely slides (true mean 2.2°), below what the video can see |
 
 ![Yaw rate from the video vs the game over lap 7](docs/images/forza_yaw_video_vs_game.png)
 
-Why speed fails here and not on KITTI: speed comes from how fast road points move down the image. On KITTI the camera is 1.65 m high at about 40 km/h. Here it is about 0.5 m above the road at 200+ km/h, so the road close to the car moves tens of pixels between frames and is blurred by the game's motion blur. Optical flow loses those points, and the ones it keeps are far away and move little, so the estimate comes out far too low. The road-edge tracker is also weak on this track: it often takes a kerb for the road edge. Next to try: every frame at 60 fps, full resolution, and only road points 10–40 m ahead.
+Why speed from flow fails here and not on KITTI: speed comes from how fast road points move down the image. On KITTI the camera is 1.65 m high at about 40 km/h. Here it is about 0.5 m above the road at 200+ km/h: the road close to the car moves around 200 pixels between frames and is blurred by the game's motion blur, and the road further away is plain grey with nothing to track. Dense flow, full resolution and only the band just below the horizon were also tried; none got the correlation above 0.13. The road-edge tracker is weak on this track too: it often takes a kerb for the road edge.
+
+### Learning speed from the game's telemetry
+
+Every frame of the recording comes with the true speed from the game, so speed can be learned instead of computed: 28,086 labelled samples, with nobody labelling anything by hand.
+
+- **Input: motion only.** The model sees the optical flow between two consecutive frames (dx, dy, 128x72), not the picture, so it can't simply learn "this corner = 120 km/h". The masked areas are zeroed, or it could read the speedometer.
+- **Model:** a small CNN (4 conv layers, 0.84 M weights), trained on the Mac GPU in a few minutes.
+- **Split by lap:** laps 1–4 train, lap 5 picks the best epoch, laps 6–7 are the test.
+- **Did it learn motion or the track?** Baseline "position memory": the speed the car had at the same spot in the training laps, which is what memorising the track could reach. On a second run, lap 2 is held out instead: the lap where the car stopped for 5 s before the line, where it is normally at full speed.
+
+| Test laps | Learned model | Position memory | Constant (mean) |
+|---|---|---|---|
+| 6–7 | 10.1 km/h, corr 0.984 | 9.4 km/h, corr 0.972 | 61.9 km/h |
+| 2, with the stop | **9.3 km/h, corr 0.987** | 17.3 km/h, corr 0.872 | 67.7 km/h |
+
+On normal laps, knowing the spot on track is about as good, because a consistent driver is at the same speed at the same place. On the lap with the stop, the model drops to 0 with the car, while position memory stays at 167 km/h:
+
+![Speed from the video on a lap the model never saw, including a stop](docs/images/forza_speed_model_lap2.png)
+
+The data had its own catch: OBS wrote 4,346 frames twice when it fell behind. Between two identical frames there is no motion, so the model read "stopped" at 250 km/h. Repeated frames are now skipped and the motion is divided by the real time between frames, in training and in the CV worker. A longer run of identical frames (3+) is a car that really stopped.
+
+Limits: one track, one car, one camera, 17 minutes. Whether it works on another track without retraining is the next thing to record. `make forza-speed` rebuilds the dataset and the model; `make forza-cv` then uses `speed_model.pt` if it is in the session folder.
 
 UIs: Grafana http://localhost:3000 (Vision + Telemetry and Lap Comparison dashboards, no login) · Redpanda Console http://localhost:8080
 
@@ -179,7 +203,7 @@ Video sources need real telemetry recorded with them to be useful here; broadcas
 | `apex_dist` | Distance to the inside edge while cornering (0 = on the apex) |
 | `yaw_rate_deg_s` | Sideways optical flow of far points |
 | `slip_angle_deg` | Angle between camera heading and the focus of expansion (true travel direction) |
-| `speed_est_kmh` | Ground-point flow + camera height (flat road assumption) |
+| `speed_est_kmh` | Ground-point flow + camera height (flat road assumption), or a model learned from game telemetry (`--speed-model`) |
 
 ## Accuracy (vs KITTI GPS/IMU)
 
@@ -197,7 +221,7 @@ Measured by the worker itself (`make cv` prints p50/p95). Only real numbers go h
 | Machine | Input | YOLO p50 | Pipeline FPS |
 |---|---|---|---|
 | Apple Silicon (MPS), yolov8n | KITTI 1242x374 | 8.6 ms | ~60 |
-| Apple Silicon (MPS), yolov8n | Forza 1920x1080, every 2nd frame, + annotated video | 16.2 ms | ~34 |
+| Apple Silicon (MPS), yolov8n | Forza 1920x1080, every 2nd frame, speed model, annotated video | 18.5 ms | ~23 |
 
 ## About
 
