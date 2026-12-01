@@ -9,8 +9,15 @@ def annotate(frame, detections, road, motion, stats, valid=None):
     if valid is not None:  # darken what the CV ignores
         out[valid == 0] //= 3
 
-    # Road area
-    if road["left_x"] is not None and road["right_x"] is not None:
+    # Road area: tarmac by colour (TrackSurface), outline = track limits
+    if road.get("surface") is not None:
+        overlay = out.copy()
+        overlay[road["surface"] > 0] = (0, 150, 0)
+        out = cv2.addWeighted(overlay, 0.35, out, 0.65, 0)
+        contours, _ = cv2.findContours(road["surface"], cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(out, contours, -1, CYAN, 3)
+    # Road area: straight edges (RoadTracker)
+    elif road["left_x"] is not None and road["right_x"] is not None:
         pts = np.array([[road["left_x"], road["y_bot"]], [road["left_top"], road["y_top"]],
                         [road["right_top"], road["y_top"]], [road["right_x"], road["y_bot"]]], np.int32)
         overlay = out.copy()

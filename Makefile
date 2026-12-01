@@ -71,7 +71,7 @@ FORZA ?= sample-data/forza/session
 FDIR = $(abspath $(FORZA))
 # Starting guess for the bumper camera; make forza-sync measures the real values
 FORZA_CAM = --hfov 75 --cam-height 0.5 --obs-start --stride 2 --calib $(FDIR)/sync.json \
-	--mask masks/forza_motorsport.json $(if $(wildcard $(FDIR)/speed_model.pt),--speed-model $(FDIR)/speed_model.pt)
+	--mask masks/forza_motorsport.json --road surface $(if $(wildcard $(FDIR)/speed_model.pt),--speed-model $(FDIR)/speed_model.pt)
 FORZA_VIDEO = "$$(ls $(FDIR)/*.mp4 | head -1)"
 FORZA_T0 = $(shell $(PY) -c "import csv; print(next(csv.DictReader(open('$(FDIR)/telemetry.csv')))['ts_ms'])")
 

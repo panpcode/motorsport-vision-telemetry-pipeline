@@ -15,6 +15,7 @@ from .flow import MotionEstimator
 from .frames import is_repeat, small_grey
 from .mask import inside, load_mask
 from .road import RoadTracker, apex_distance
+from .track import TrackSurface
 from .sink import JsonlSink, KafkaSink
 
 
@@ -50,6 +51,8 @@ def parse_args():
     p.add_argument("--calib", help="sync.json from scripts/sync_video.py: hfov, cam_height, offset_ms")
     p.add_argument("--stride", type=int, default=1, help="process every Nth frame (60 fps video: 2)")
     p.add_argument("--mask", help="JSON with image areas to ignore (game HUD, mirror, bodywork)")
+    p.add_argument("--road", choices=["edges", "surface"], default="edges",
+                   help="road edges as straight lines, or the tarmac by colour (circuits, also through corners)")
     p.add_argument("--speed-model", help="trained speed model (speed_model.train) instead of flow + camera height")
     p.add_argument("--realtime", action="store_true", help="pace frames like a live stream")
     p.add_argument("--show", action="store_true", help="open a preview window")
@@ -72,7 +75,7 @@ def main():
 
     detector = HazardDetector(args.model, hfov_deg=args.hfov, device=args.device)
     detector.warmup(w, h)
-    road_tracker = RoadTracker()
+    road_tracker = TrackSurface() if args.road == "surface" else RoadTracker()
     motion = MotionEstimator(fps / args.stride, hfov_deg=args.hfov, cam_height_m=args.cam_height)
     valid = load_mask(args.mask, w, h) if args.mask else None
     speed_model = None
