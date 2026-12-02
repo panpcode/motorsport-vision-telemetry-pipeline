@@ -2,26 +2,44 @@
 
 [![tests](https://github.com/panpcode/motorsport-vision-telemetry-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/panpcode/motorsport-vision-telemetry-pipeline/actions/workflows/tests.yml)
 
-Turns an onboard camera into a data channel, puts it on the same timeline as the car's telemetry, and shows where a lap is won or lost.
+**The onboard camera as one more sensor.** From the image alone it measures speed, yaw rate and the track limits, puts every frame on the same timeline as the car's telemetry, and shows where a lap is won or lost.
+
+![Spa in Forza Motorsport: tarmac (green) and track limits (cyan) found from the image; speed and yaw from the video next to the game's true values](docs/images/forza_track_limits_spa.jpg)
 
 ## What it is for
 
 Rally and endurance teams log hundreds of car channels, but onboard video is mostly watched, not measured. This project treats the camera as one more sensor:
 
-- **Video as data.** From the image alone: objects on the road and how far away they are, position across the road, distance to the apex, yaw rate, slip angle and speed. Useful where sensors are missing or need a cross-check: a camera-only test, a recce car, an onboard without telemetry.
+- **Video as data.** From the image alone: speed, yaw rate, the track limits and the car's position between them, objects ahead and how far away they are. Useful where sensors are missing or need a cross-check: a camera-only test, a recce car, an onboard without telemetry.
 - **One timeline.** Video and telemetry are aligned to the millisecond, so every frame can be read next to what the car was doing at that moment, live or after the run.
 - **Where the time goes.** Two laps compared by distance: the gap at every metre, the time won or lost in each corner, and why (braking point, minimum speed, when full throttle comes back).
+
+## What it achieved so far
+
+Measured on a 17 min session at Spa-Francorchamps (Forza Motorsport on Xbox, 7 laps), with the game's own 60 Hz telemetry as the ground truth:
+
+| From the video alone | Mean error | Correlation with the game |
+|---|---|---|
+| Speed, learned model (laps it never saw) | 10.1 km/h, at 195 km/h on average | 0.984 |
+| Yaw rate, optical flow | 3.0 °/s | 0.96 |
+| Video start vs telemetry | found automatically: +890 ms | 0.97 |
+
+- **Track limits** from the colour of the tarmac, through corners and next to the kerbs.
+- **Speed learned from the game's telemetry**, with no hand labelling. When the car stopped for 5 s where it is normally flat out, the model went to 0 with it: it reads motion, not the track.
+- **Lap comparison** corner by corner, on real F1 data (checked against official sector times: mean error 0.03 s) and on the Spa laps.
+- **Streaming on a laptop:** from camera frame to database in about 45 ms (p50), through Kafka, a Go ingester and ClickHouse, into Grafana.
+- **Real data found real bugs:** a Wi-Fi stall that shifted 2 s of telemetry, OBS repeating 4,346 frames. Both fixed, both covered by tests.
 
 ## What you get
 
 - The whole stack on a laptop with one command (`make up`): Kafka-compatible broker, ClickHouse, Grafana dashboards. No cloud account.
-- Live replay of a recorded run through the full streaming path, from camera frame to database in about 45 ms (p50).
-- Accuracy measured against real ground truth (KITTI GPS/IMU, official F1 sector times, game telemetry), with the weak spots stated.
+- Live replay of a recorded run through the full streaming path.
+- Accuracy measured against real ground truth (game telemetry, official F1 sector times), with the weak spots stated.
 - The same analysis on real F1 data (OpenF1) and on your own laps from a racing game (Forza Motorsport on Xbox).
 
 ```
-camera frames ─► cv-ai-worker (YOLOv8 + OpenCV) ─► Redpanda ─► ingester (Go) ─► ClickHouse ─► Grafana
-GPS/IMU       ─► telemetry-producer ──────────────┘
+camera frames  ─► cv-ai-worker (YOLOv8 + OpenCV + speed model) ─► Redpanda ─► ingester (Go) ─► ClickHouse ─► Grafana
+car telemetry  ─► telemetry-producer ──────────────────────────────┘
 ```
 
 ## Quick start
@@ -29,26 +47,17 @@ GPS/IMU       ─► telemetry-producer ─────────────�
 ```bash
 make setup      # Python venv + deps
 make up         # infra containers
-make sample     # KITTI drive: front camera + GPS/IMU (~250 MB)
-make cv         # -> output/annotated.mp4 + output/events.jsonl
-make compare    # CV estimates vs real GPS/IMU
-make demo       # live replay: telemetry + CV events to Redpanda (SHOW=1 for preview)
 make laps       # real F1 laps compared: VER vs NOR, Abu Dhabi 2025 quali
 make test       # unit tests (also run on every push by GitHub Actions)
 ```
 
+Your own session from Forza Motorsport: see [below](#own-data-forza-motorsport-on-xbox). The first test used a public road-car dataset with real GPS/IMU: [docs/kitti.md](docs/kitti.md).
+
 ## How video and telemetry stay in sync
 
-Both streams carry their recorded timestamps. On replay, both services map them onto the same wall clock (`ts = start + (recorded − t0)`), with the same `run_id`, `start` and `t0` passed by `make demo`. The Go ingester writes both to ClickHouse, and the view `motorsport.frames_with_telemetry` joins each frame to its nearest telemetry sample, before or after it (two `ASOF JOIN`s), so it works for any sample rate (KITTI 10 Hz, Forza 60 Hz). Frames with no sample within 200 ms are left out. After a schema change, `make migrate` applies it to a running ClickHouse.
+Both streams carry their recorded timestamps. On replay, both services map them onto the same wall clock (`ts = start + (recorded − t0)`), with the same `run_id`, `start` and `t0` passed by `make forza-demo` (or `make demo`). The Go ingester writes both to ClickHouse, and the view `motorsport.frames_with_telemetry` joins each frame to its nearest telemetry sample, before or after it (two `ASOF JOIN`s), so it works for any sample rate (10 Hz GPS, 60 Hz game telemetry). Frames with no sample within 200 ms are left out. After a schema change, `make migrate` applies it to a running ClickHouse.
 
-Measured on the KITTI sample:
-
-| Step | Latency |
-|---|---|
-| Frame ↔ telemetry sample (sync gap) | 1–13 ms |
-| Telemetry producer → Kafka | p50 4 ms |
-| Frame time → CV event in Kafka (includes inference) | p50 32 ms, p95 39 ms |
-| Kafka → ClickHouse (Go ingester, 50 ms batches) | p50 12 ms, p95 ~15 ms |
+Latency per step, measured on a live replay: [docs/kitti.md](docs/kitti.md#latency-live-replay-make-demo).
 
 ## Lap comparison: where time is won
 
@@ -141,22 +150,22 @@ What the real data showed:
 
 ### Computer vision on the Spa video
 
-The CV worker ran on the whole 17 min recording, with the game HUD, the rear-view mirror and the car's own bodywork masked out (`--mask`, darkened in the frame below). `make forza-sync` then lined it up with the game: the video starts 890 ms after the time in the OBS file name, and the camera's field of view came out at 83.8°.
-
-![CV worker on the Spa video: masked areas darkened, focus of expansion (yellow cross), live estimates top left](docs/images/forza_cv_spa.jpg)
+The CV worker ran on the whole 17 min recording, with the game HUD, the rear-view mirror and the car's own bodywork masked out (`--mask`, darkened in the image at the top). `make forza-sync` then lined it up with the game: the video starts 890 ms after the time in the OBS file name, and the camera's field of view came out at 83.8°.
 
 Video vs game, 29,417 frames on track:
 
 | Signal | Mean abs error | Correlation | Note |
 |---|---|---|---|
-| Yaw rate | 2.9 °/s (true mean 13.3 °/s) | 0.97 | Works. Lap 7 alone: 2.65 °/s, 0.98 |
+| Yaw rate | 3.0 °/s (true mean 13.3 °/s) | 0.96 | Works. Lap 7 alone: 2.65 °/s, 0.98 |
 | Speed, from flow + camera height | — | ~0 | Doesn't work here, see below |
 | Speed, learned model | 10.1 km/h (true mean 195 km/h) | 0.984 | Laps 6–7, never seen in training. See below |
 | Slip angle | — | ~0 | The prototype barely slides (true mean 2.2°), below what the video can see |
 
 ![Yaw rate from the video vs the game over lap 7](docs/images/forza_yaw_video_vs_game.png)
 
-Why speed from flow fails here and not on KITTI: speed comes from how fast road points move down the image. On KITTI the camera is 1.65 m high at about 40 km/h. Here it is about 0.5 m above the road at 200+ km/h: the road close to the car moves around 200 pixels between frames and is blurred by the game's motion blur, and the road further away is plain grey with nothing to track. Dense flow, full resolution and only the band just below the horizon were also tried; none got the correlation above 0.13. The road-edge tracker is weak on this track too: it often takes a kerb for the road edge.
+Why speed from flow fails here and not on the [KITTI road car](docs/kitti.md): speed comes from how fast road points move down the image. There the camera is 1.65 m high at about 40 km/h. Here it is about 0.5 m above the road at 200+ km/h: the road close to the car moves around 200 pixels between frames and is blurred by the game's motion blur, and the road further away is plain grey with nothing to track. Dense flow, full resolution and only the band just below the horizon were also tried; none got the correlation above 0.13.
+
+**Track limits.** Edges as straight lines (Canny + Hough) work on a road but not here: the track bends all the time, and the kerbs and run-off have strong edges of their own. So on circuits the worker finds the tarmac by colour (`--road surface`): asphalt is grey, kerbs, run-off and grass are coloured. The grey patch in front of the car is the track, and its outline is the track limits, also through corners. Weak spot: a grey concrete wall next to the track can be taken as tarmac.
 
 ### Learning speed from the game's telemetry
 
@@ -182,45 +191,27 @@ Limits: one track, one car, one camera, 17 minutes. Whether it works on another 
 
 UIs: Grafana http://localhost:3000 (Vision + Telemetry and Lap Comparison dashboards, no login) · Redpanda Console http://localhost:8080
 
-Run `make demo` and watch the dashboard update live (pick the newest run in the *Run* dropdown).
+Run `make forza-demo` and watch the dashboard update live (pick the newest run in the *Run* dropdown).
 
 > The CV worker runs natively, not in Docker, so it can use the Apple Silicon GPU (MPS).
 
-## Data
-
-Video sources need real telemetry recorded with them to be useful here; broadcast onboards don't have it. The sample uses a **KITTI raw** drive: front camera frames plus GPS/IMU (speed, yaw rate, position) with timestamps for every frame. `make sample` fetches only those files from the archive, not the full 1.2 GB.
-
-> KITTI raw data © Geiger, Lenz, Stiller, Urtasun — *Vision meets Robotics: The KITTI Dataset*, IJRR 2013. Licensed [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). The data is not included in this repo; the annotated frame below is shared under the same license.
-
 ## What the CV worker measures
-
-![CV worker on a KITTI frame: on-road hazards in red, road area, live estimates](docs/images/cv_worker_kitti.png)
 
 | Field | How |
 |---|---|
 | `detections`, `n_hazards` | YOLOv8 (cars, people, animals). Distance from pinhole model: `f · real_height / box_height`. Hazard = within 60 m and on the road |
-| `lateral_offset` | Canny + Hough road edges. -1 = left edge, 0 = centre, +1 = right edge |
+| `lateral_offset` | Position between the road edges or track limits: -1 = left, 0 = centre, +1 = right. Edges as straight lines (Canny + Hough), or the tarmac by colour on circuits (`--road surface`) |
 | `apex_dist` | Distance to the inside edge while cornering (0 = on the apex) |
 | `yaw_rate_deg_s` | Sideways optical flow of far points |
 | `slip_angle_deg` | Angle between camera heading and the focus of expansion (true travel direction) |
 | `speed_est_kmh` | Ground-point flow + camera height (flat road assumption), or a model learned from game telemetry (`--speed-model`) |
 
-## Accuracy (vs KITTI GPS/IMU)
-
-KITTI drive `2011_09_26_drive_0015`, 297 frames, `make compare`:
-
-| Signal | Mean abs error | Correlation | Note |
-|---|---|---|---|
-| Speed | 5.1 km/h (true mean 42 km/h) | 0.87 | |
-| Yaw rate | 1.4 °/s | 0.20 | Mostly straight drive (true yaw within ±1.4 °/s), so this is mostly noise. Needs a drive with corners |
-
 ## Benchmarks
 
-Measured by the worker itself (`make cv` prints p50/p95). Only real numbers go here.
+Measured by the worker itself (`make forza-cv` prints p50/p95). Only real numbers go here.
 
 | Machine | Input | YOLO p50 | Pipeline FPS |
 |---|---|---|---|
-| Apple Silicon (MPS), yolov8n | KITTI 1242x374 | 8.6 ms | ~60 |
 | Apple Silicon (MPS), yolov8n | Forza 1920x1080, every 2nd frame, speed model, annotated video | 18.5 ms | ~23 |
 
 ## About
