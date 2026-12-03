@@ -16,7 +16,7 @@ Rally and endurance teams log hundreds of car channels, but onboard video is mos
 
 ## What it achieved so far
 
-Measured on a 17 min session at Spa-Francorchamps (Forza Motorsport on Xbox, 7 laps), with the game's own 60 Hz telemetry as the ground truth:
+Measured on a 17 min session at Spa-Francorchamps (Forza Motorsport on Xbox, 7 laps in the #8 Toyota TS040 Hybrid), with the game's own 60 Hz telemetry as the ground truth:
 
 | From the video alone | Mean error | Correlation with the game |
 |---|---|---|
@@ -125,7 +125,7 @@ Tested on synthetic packets and video estimates with a known offset and camera: 
 
 ### First session: Spa-Francorchamps
 
-Recorded on an Xbox Series X: 7 laps in a prototype, 17 min of 1080p60 video and 63,939 telemetry packets (all received, 60 Hz).
+Recorded on an Xbox Series X: 7 laps in the #8 Toyota TS040 Hybrid (the 2014 WEC champion car), 17 min of 1080p60 video and 63,939 telemetry packets (all received, 60 Hz).
 
 ![Onboard frame from the recording: Eau Rouge, lap 7](docs/images/forza_onboard_spa.jpg)
 
@@ -159,7 +159,7 @@ Video vs game, 29,417 frames on track:
 | Yaw rate | 3.0 °/s (true mean 13.3 °/s) | 0.96 | Works. Lap 7 alone: 2.65 °/s, 0.98 |
 | Speed, from flow + camera height | — | ~0 | Doesn't work here, see below |
 | Speed, learned model | 10.1 km/h (true mean 195 km/h) | 0.984 | Laps 6–7, never seen in training. See below |
-| Slip angle | — | ~0 | The prototype barely slides (true mean 2.2°), below what the video can see |
+| Slip angle | — | ~0 | The TS040 barely slides (true mean 2.2°), below what the video can see |
 
 ![Yaw rate from the video vs the game over lap 7](docs/images/forza_yaw_video_vs_game.png)
 
