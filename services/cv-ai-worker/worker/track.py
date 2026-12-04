@@ -10,12 +10,14 @@ class TrackSurface:
     track can be taken as tarmac.
     """
 
-    def __init__(self, horizon_frac=0.44, ahead_frac=0.63, row_frac=0.53, work_width=960):
+    def __init__(self, horizon_frac=0.44, ahead_frac=0.63, row_frac=0.53, work_width=960, smooth=0.6):
         self.horizon_frac = horizon_frac  # nothing above this is road
         self.ahead_frac = ahead_frac      # just above the car's nose: the tarmac the car is on
         self.row_frac = row_frac          # row where the position across the track is measured
         self.work_w = work_width
         self.valid = None
+        self.smooth = smooth  # EMA over frames, so one bad frame doesn't make the outline jump
+        self.avg = None
 
     def update(self, frame, valid=None):
         h0, w0 = frame.shape[:2]
@@ -34,9 +36,12 @@ class TrackSurface:
         y = int(h * self.ahead_frac)
         seeds = lab[y - 15:y + 15, int(w * 0.42):int(w * 0.58)]
         seeds = seeds[seeds > 0]
-        if not len(seeds):
+        if len(seeds):
+            now = (lab == np.bincount(seeds).argmax()).astype(np.float32)
+            self.avg = now if self.avg is None else self.smooth * self.avg + (1 - self.smooth) * now
+        if self.avg is None:  # nothing found yet; a missed frame later keeps the last outline
             return out
-        surface = (lab == np.bincount(seeds).argmax()).astype(np.uint8) * 255
+        surface = (self.avg > 0.5).astype(np.uint8) * 255
         if valid is not None:
             if self.valid is None or self.valid.shape != (h, w):
                 self.valid = cv2.resize(valid, (w, h), interpolation=cv2.INTER_NEAREST)
