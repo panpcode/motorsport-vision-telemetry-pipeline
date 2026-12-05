@@ -4,7 +4,9 @@
 
 **The onboard camera as one more sensor.** From the image alone it measures speed, yaw rate and the track limits, puts every frame on the same timeline as the car's telemetry, and shows where a lap is won or lost.
 
-![Spa in Forza Motorsport: tarmac (green) and track limits (cyan) found from the image; speed and yaw from the video next to the game's true values](docs/images/forza_track_limits_spa.jpg)
+![Eau Rouge to Raidillon at 270-285 km/h: tarmac and track limits found from the image, speed and yaw from the video next to the game's true values](docs/images/forza_eau_rouge.webp)
+
+![Six moments at Spa: tarmac (green) and track limits (cyan) found from the image; speed and yaw from the video next to the game's true values](docs/images/forza_track_limits_spa.jpg)
 
 ## What it is for
 
@@ -123,6 +125,8 @@ How it works:
 
 Tested on synthetic packets and video estimates with a known offset and camera: the offset, FOV and height came back exact.
 
+The recording itself isn't in the repo (900 MB of video); record your own with the steps above.
+
 ### First session: Spa-Francorchamps
 
 Recorded on an Xbox Series X: 7 laps in the #8 Toyota TS040 Hybrid (the 2014 WEC champion car), 17 min of 1080p60 video and 63,939 telemetry packets (all received, 60 Hz).
@@ -165,7 +169,7 @@ Video vs game, 29,417 frames on track:
 
 Why speed from flow fails here and not on the [KITTI road car](docs/kitti.md): speed comes from how fast road points move down the image. There the camera is 1.65 m high at about 40 km/h. Here it is about 0.5 m above the road at 200+ km/h: the road close to the car moves around 200 pixels between frames and is blurred by the game's motion blur, and the road further away is plain grey with nothing to track. Dense flow, full resolution and only the band just below the horizon were also tried; none got the correlation above 0.13.
 
-**Track limits.** Edges as straight lines (Canny + Hough) work on a road but not here: the track bends all the time, and the kerbs and run-off have strong edges of their own. So on circuits the worker finds the tarmac by colour (`--road surface`): asphalt is grey, kerbs, run-off and grass are coloured. The grey patch in front of the car is the track, and its outline is the track limits, also through corners. Weak spot: a grey concrete wall next to the track can be taken as tarmac.
+**Track limits.** Edges as straight lines (Canny + Hough) work on a road but not here: the track bends all the time, and the kerbs and run-off have strong edges of their own. So on circuits the worker finds the tarmac by colour (`--road surface`): asphalt is grey, kerbs, run-off and grass are coloured. The grey patch in front of the car is the track, and its outline is the track limits, also through corners. Weak spots: a grey concrete wall next to the track can be taken as tarmac, and a deep tree shadow on the track can be left out of it. The outline is smoothed over frames, so one bad frame doesn't make it jump.
 
 ### Learning speed from the game's telemetry
 
