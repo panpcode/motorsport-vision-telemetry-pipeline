@@ -53,6 +53,9 @@ def align_clock(recv_ms, game_ms, window_ms=2000):
     bucket = ((recv_ms - recv_ms[0]) // window_ms).astype(int)
     mins = np.full(bucket.max() + 1, np.inf)
     np.minimum.at(mins, bucket, off)
+    # Also look at the neighbour windows: a Wi-Fi stall can delay every packet of one window
+    padded = np.pad(mins, 1, constant_values=np.inf)
+    mins = np.minimum(np.minimum(padded[:-2], padded[1:-1]), padded[2:])
     return game + mins[bucket]
 
 
