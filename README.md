@@ -105,8 +105,8 @@ In the game: Settings → Gameplay & HUD → Data Out **On**, IP = the Mac's add
 
 ```bash
 python3 scripts/record_udp_telemetry.py --port 5300   # while driving; OBS records at the same time
-# put telemetry_*.csv and the OBS .mp4 in one folder, e.g. sample-data/forza/2026-11-23_monza
-make forza-decode FORZA=sample-data/forza/2026-11-23_monza   # raw packets -> telemetry.csv, lap times
+# put telemetry_*.csv and the OBS .mp4 in one folder, e.g. sample-data/forza/monza
+make forza-decode FORZA=sample-data/forza/monza   # raw packets -> telemetry.csv, lap times
 make forza-laps   FORZA=...   # fastest vs second fastest lap, corner by corner (Grafana: Lap Comparison)
 make forza-cv     FORZA=...   # CV on the video
 make forza-sync   FORZA=...   # exact video offset + camera FOV/height -> sync.json
@@ -134,7 +134,7 @@ Recorded on an Xbox Series X: 7 laps in the #8 Toyota TS040 Hybrid (the 2014 WEC
 ![Onboard frame from the recording: Eau Rouge, lap 7](docs/images/forza_onboard_spa.jpg)
 
 ```
-make forza-decode FORZA=output/forza/2026-12-05_spa
+make forza-decode FORZA=output/forza/spa
 
 packets: {331: 63939}  ->  58750 on track, 981 s, 60 Hz
   lap 5: 2:11.412
