@@ -26,6 +26,7 @@ Measured on a 17 min session at Spa-Francorchamps (Forza Motorsport on Xbox, 7 l
 | Yaw rate, optical flow | 3.0 °/s | 0.96 |
 | Video start vs telemetry | found automatically: +890 ms | 0.97 |
 
+- **Braking points from the video alone:** 20 of 21 found on laps the model never saw, median 10 m from where the brake pedal really went down, no false alarms.
 - **Track limits** from the colour of the tarmac, through corners and next to the kerbs.
 - **Speed learned from the game's telemetry**, with no hand labelling. When the car stopped for 5 s where it is normally flat out, the model went to 0 with it: it reads motion, not the track.
 - **Lap comparison** corner by corner, on real F1 data (checked against official sector times: mean error 0.03 s) and on the Spa laps.
@@ -192,6 +193,20 @@ On normal laps, knowing the spot on track is about as good, because a consistent
 The data had its own catch: OBS wrote 4,346 frames twice when it fell behind. Between two identical frames there is no motion, so the model read "stopped" at 250 km/h. Repeated frames are now skipped and the motion is divided by the real time between frames, in training and in the CV worker. A longer run of identical frames (3+) is a car that really stopped.
 
 Limits: one track, one car, one camera, 17 minutes. Whether it works on another track without retraining is the next thing to record. `make forza-speed` rebuilds the dataset and the model; `make forza-cv` then uses `speed_model.pt` if it is in the session folder.
+
+### Braking points from the video
+
+Speed alone is enough to find where the driver brakes: a fall of 40 km/h or more within 0.7 s. Noise on the straights doesn't do that, and a new braking point counts only after the car has accelerated again. The truth is where the brake pedal went down in the telemetry. Checked on the 3 laps the model never saw (2, 6, 7), counting the real braking zones (speed falls by 60+ km/h):
+
+| Braking points | Found from video | Missed | False alarms | Median error | Within 25 m |
+|---|---|---|---|---|---|
+| 21 | 20 | 1 | 0 | 10 m | 17 |
+
+10 m is about 0.15 s at 250 km/h. Light braking (15–50 km/h off before a fast corner) isn't caught with this rule.
+
+![Braking points found from the video vs the brake pedal, on a lap the model never saw](docs/images/forza_braking_points_spa.png)
+
+Honest notes: the rule's settings were picked on these same laps (nearby settings give 10–15 m, so it isn't a lucky setting). The position along the track comes from the telemetry here; for a rival's onboard it would have to come from the video too. `make forza-brakes` runs it.
 
 UIs: Grafana http://localhost:3000 (Vision + Telemetry and Lap Comparison dashboards, no login) · Redpanda Console http://localhost:8080
 

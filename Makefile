@@ -5,7 +5,7 @@ CAM = --hfov 81 --cam-height 1.65
 PY = .venv/bin/python
 PYTHON ?= $(shell command -v python3.12 || echo python3)
 
-.PHONY: up down migrate setup test sample cv compare demo laps forza-decode forza-cv forza-sync forza-laps forza-demo forza-speed
+.PHONY: up down migrate setup test sample cv compare demo laps forza-decode forza-cv forza-sync forza-laps forza-demo forza-speed forza-brakes
 
 up:
 	docker compose up -d
@@ -91,6 +91,10 @@ forza-sync:
 # Learn speed from the video, labelled by the game's telemetry (laps 6-7 held out as the test)
 forza-speed:
 	cd services/cv-ai-worker && ../../$(PY) -m speed_model.dataset $(FDIR) && ../../$(PY) -m speed_model.train $(FDIR)
+
+# Braking points from the video speed vs the brake pedal, on the laps the model never saw
+forza-brakes:
+	$(PY) scripts/braking_points.py $(FDIR) --plot output/braking_points.png
 
 # Fastest vs second fastest lap (LAP_A=3 LAP_B=5 to choose). Shows in Grafana > Lap Comparison
 forza-laps:
